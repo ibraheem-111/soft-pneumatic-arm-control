@@ -88,8 +88,8 @@ $$\hat X_{k+N} = A^N X_k + \sum_{i=0}^{N-1} A^{N-1-i} B\,u_{k-N+i}$$
 steps ago; its low-pass (0.5 s) is the offset $w$, held constant over the horizon:
 $$w_k = w_{k-1} + \alpha\,(e_k - w_{k-1}), \qquad \alpha = 1 - e^{-\Delta t/0.5\,\mathrm s}$$
 
-**4. Optimise** the next $H$ commands against the known reference $r_{k+N}\dots r_{k+N+H-1}$:
-$$J = \sum_{i=0}^{H-1}\big\|C\hat X_{k+N+1+i} + w - r_{k+N+i}\big\|^2 + R_u\sum_{i=0}^{H-1}\big\|u_{k+i}-u_{k+i-1}\big\|^2$$
+**4. Optimise** the next $N_p$ commands against the known reference $r_{k+N}\dots r_{k+N+N_p-1}$:
+$$J = \sum_{i=0}^{N_p-1}\big\|C\hat X_{k+N+1+i} + w - r_{k+N+i}\big\|^2 + R_u\sum_{i=0}^{N_p-1}\big\|u_{k+i}-u_{k+i-1}\big\|^2$$
 Stacking $\hat Y = \Phi\hat X_{k+N} + \Gamma U$ ($\Phi_i = CA^{i+1}$, $\Gamma_{ij} = CA^{i-j}B$ for $j\le i$; $D$ the
 first-difference matrix), $\partial J/\partial U = 0$ gives
 $$U^\star = \big(\Gamma^\top\Gamma + R_u D^\top D\big)^{-1}\Big[\Gamma^\top\big(\mathcal R - \Phi\hat X_{k+N} - \mathbf 1\otimes w\big) + R_u D^\top e_1 u_{k-1}\Big]$$
@@ -157,7 +157,7 @@ CONTROLLER = '''class DelayMPC:
         if len(self.pred) > self.nd:                                    # step 3
             e = y - self.pred.pop(0)
             self.w += self.alpha * (e - self.w)
-        if self.R is not None:                                          # r(k+N) ... r(k+N+H-1)
+        if self.R is not None:                                          # r(k+N) ... r(k+N+N_p-1)
             idx = np.minimum(self.k + self.nd + np.arange(self.h), len(self.R) - 1)
             r = self.R[idx]
         else:

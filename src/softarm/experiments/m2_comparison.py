@@ -11,7 +11,7 @@ Controllers (all on M2: docs/figures/task_space_model.json):
                                       (lam=4, l1=0.1, mu=1 mm, Phi=1, eps=1)
   Delay-aware SMC (M2, known ref),    the SMC at the NDOSMC's lam=4 without the observer, so the
   lambda = 4                          observer's effect is separated from the gain change
-  MPC (M2), horizon H steps           softarm.controllers.DelayMPC on M2, H in HORIZONS
+  MPC (M2), horizon N_p steps           softarm.controllers.DelayMPC on M2, N_p in HORIZONS
                                       (H steps x 10 ms after the 0.5 s dead time)
 Also run, for comparison:
   MPC (F), horizon 300 steps          softarm.controllers.KalmanDelayMPC (known_reference) on the
@@ -26,8 +26,8 @@ deviations from the settled pose; input u = command - 4.5 psi):
      X(k+N) = A^N X(k) + sum_i A^(N-1-i) B u(k-N+i).
   3. Model-error correction w: tip measured now minus the tip predicted for now N steps ago,
      low-pass filtered (time constant 0.5 s), held constant over the horizon.
-  4. Minimise sum_{i=0..H-1} |C X(k+N+1+i) + w - r(k+N+i)|^2 + R_u sum |u(k+i) - u(k+i-1)|^2
-     over u(k..k+H-1) (unconstrained, closed form, first move applied, then clipped to
+  4. Minimise sum_{i=0..N_p-1} |C X(k+N+1+i) + w - r(k+N+i)|^2 + R_u sum |u(k+i) - u(k+i-1)|^2
+     over u(k..k+N_p-1) (unconstrained, closed form, first move applied, then clipped to
      0-9 psi; the clipped command enters step 2). r: the known reference. Output k+N+1+i is
      paired with r(k+N+i) because the harness scores the tip after step j against r(j).
   R_u per horizon: swept on a tuning circle (5 mm, 0.07 Hz, seed 5), never on a test.

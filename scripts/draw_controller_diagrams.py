@@ -524,6 +524,8 @@ def three_input_page() -> IEEEPage:
 
 LEGEND = ("Blue: computed by the controller every 10 ms. Dashed: model run inside the controller. "
           "Grey: the simulator (make_calibrated_sim). Tip q in mm from the settled pose; pressures in psi.")
+LEGEND_MPC = LEGEND.replace("Tip q in mm", "Tip y in mm")
+DB = "<span style=\"text-decoration:overline\">δ</span>"   # applied correction δ̄ = u − 4.5 after clipping
 PLANT_LABEL = ("<b>Plant</b>: make_calibrated_sim<br>dead time T = 0.5 s<br>→ pneumatic lag τ ≈ 0.6 s<br>"
                "→ pouches → MuJoCo arm")
 
@@ -574,17 +576,17 @@ def smc_page(name: str, title: str, observer: bool, note: str) -> Page:
 
 def mpc_m2_page() -> Page:
     p = Page("MPC on M2", "MPC on M2, reference known")
-    p.box("grp", "Controller (every 10 ms; state X = (y, p) ∈ ℝ⁶, input u ∈ ℝ³)", 60, 70, 1250, 560, GROUP)
+    p.box("grp", "Controller (every 10 ms; state X = (y, p) ∈ ℝ⁶, decision δ ∈ ℝ³: corrections to S2–S4)", 60, 70, 1250, 560, GROUP)
     p.box("ref", "Known trajectory<br>r(k), all k", 560, 85, 150, 50, TEXT)
     p.box("win", "<b>Reference window</b><br>r(k+N) … r(k+N+N<sub>p</sub>−1)<br>N<sub>p</sub> = 25 / 100 / 300 steps = 0.25 / 1 / 3 s",
           760, 80, 320, 70)
     p.edge("ref", "win")
     p.box("mpc", "<b>Unconstrained MPC</b> (closed form, first move only)<br>"
-          "min Σ<sub>i</sub> ‖C X(k+N+1+i) + w − r(k+N+i)‖² + R<sub>u</sub> Σ<sub>i</sub> ‖Δu(k+i)‖²<br>"
-          "u(k) = g<sub>r</sub> r + g<sub>x</sub> X(k+N) + g<sub>w</sub> w + g<sub>u</sub> u(k−1)",
+          "min Σ<sub>i</sub> ‖C X(k+N+1+i) + w − r(k+N+i)‖² + R<sub>u</sub> Σ<sub>i</sub> ‖Δδ(k+i)‖²<br>"
+          "δ(k) = g<sub>r</sub> r + g<sub>x</sub> X(k+N) + g<sub>w</sub> w + g<sub>u</sub> " + DB + "(k−1)",
           640, 190, 470, 110)
     p.edge("win", "mpc", "r(k+N … k+N+N<sub>p</sub>−1)", "b", (0.75, 0))
-    p.box("cmd", "<b>Command</b><br>u<sub>cmd</sub> = 4.5 + u(k)<br>clip 0–9 psi", 1150, 205, 140, 80)
+    p.box("cmd", "<b>Command</b><br>u(k) = 4.5 + δ(k)<br>clip 0–9 psi", 1150, 205, 140, 80)
     p.box("plant", PLANT_LABEL, 1360, 190, 200, 110, PLANT)
     p.box("out", "tip y", 1580, 225, 50, 40, TEXT)
     p.edge("mpc", "cmd")
@@ -593,23 +595,23 @@ def mpc_m2_page() -> Page:
     p.box("state", "<b>Measured state</b> X(k)<br>y = tip − settled tip (mm)<br>"
           "p = S2–S4 segment pressure − settled (psi)", 90, 380, 270, 90)
     p.box("pred", "<b>Delay predictor</b> (M2, zero-order hold, 10 ms)<br>"
-          "X(k+N) = A<sup>N</sup> X(k) + Σ<sub>i</sub> A<sup>N−1−i</sup> B u(k−N+i)<br>N = 50", 480, 380, 380, 90)
-    p.box("buf", "<b>Command buffer</b><br>u(k−N) … u(k−1)<br>(clipped, as applied)", 960, 385, 200, 80, MODEL)
+          "X(k+N) = A<sup>N</sup> X(k) + Σ<sub>i</sub> A<sup>N−1−i</sup> B " + DB + "(k−N+i)<br>N = 50", 480, 380, 380, 90)
+    p.box("buf", "<b>Command buffer</b><br>" + DB + "(k−N) … " + DB + "(k−1)<br>(applied: u − 4.5 after clipping)", 960, 385, 200, 80, MODEL)
     p.box("off", "<b>Model-error offset</b><br>w ← w + α [(y(k) − ŷ(k | k−N)) − w]<br>"
           "ŷ(k | k−N) = C X(k) predicted N steps ago<br>α: low-pass, 0.5 s", 90, 190, 320, 100)
     p.edge("state", "pred", "X(k)")
     p.edge("buf", "pred", "", "l", "r")
-    p.edge("cmd", "buf", "u(k) applied", "b", (0.75, 0), pts=((1220, 340), (1110, 340)))
+    p.edge("cmd", "buf", DB + "(k) = u(k) − 4.5", "b", (0.75, 0), pts=((1220, 340), (1110, 340)))
     p.edge("pred", "mpc", "X(k+N)", (0.6, 0), (0.25, 1), pts=((708, 340), (757, 340)))
     p.edge("state", "off", "y(k)", (0.3, 0), (0.3, 1))
     p.edge("pred", "off", "C X(k+N), stored", (0.1, 0), (0.85, 1), pts=((518, 330), (362, 330)))
     p.edge("off", "mpc", "w", "r", "l")
     p.edge("plant", "state", "tip, segment pressures (S2–S4)", "b", "b",
            pts=((1460, 580), (225, 580)), lx=-0.3)
-    p.box("note", "Code: softarm.controllers.DelayMPC on softarm.models.M2. M2: τ ṗ = −p + G u(t−T), ẏ = −Λ y + Λ H p "
+    p.box("note", "Code: softarm.controllers.DelayMPC on softarm.models.M2. M2: τ ṗ = −p + G δ(t−T) (p from its settled value), ẏ = −diag(a) y + diag(a) H p "
           "(docs/figures/task_space_model.json). R<sub>u</sub> tuned per horizon on a 5 mm, 0.07 Hz circle "
           "(chosen 10⁻⁵ mm²/psi²; also run at R<sub>u</sub> = 1 and 10). Clipping is not in the optimisation; "
-          "the clipped command enters the buffer.<br><br>" + LEGEND, 60, 650, 1250, 110, NOTE)
+          "the clipped command enters the buffer.<br><br>" + LEGEND_MPC, 60, 650, 1250, 110, NOTE)
     return p
 
 
@@ -618,42 +620,42 @@ def mpc_f_page() -> Page:
     p.box("grp", "Controller (every 10 ms), one copy per planar channel: x and y; model F per channel "
           "(models/sysid_calibrated_v2.json)", 60, 70, 1250, 560, GROUP)
     p.box("ref", "Known trajectory<br>r(k), all k", 560, 85, 150, 50, TEXT)
-    p.box("win", "<b>Reference window</b><br>r(k+d) … r(k+d+N<sub>p</sub>−1)<br>N<sub>p</sub> = 300 steps = 3 s, d = 50",
+    p.box("win", "<b>Reference window</b><br>r(k+N) … r(k+N+N<sub>p</sub>−1)<br>N<sub>p</sub> = 300 steps = 3 s, N = 50",
           760, 80, 300, 70)
     p.edge("ref", "win")
     p.box("mpc", "<b>Unconstrained MPC</b> (closed form, first move only)<br>"
-          "min Σ<sub>i</sub> (C x(k+d+1+i) + o − r(k+d+i))² + ρ Σ<sub>i</sub> Δu(k+i)²<br>"
-          "ρ = 10⁻⁵ m²/psi²", 640, 190, 440, 100)
-    p.edge("win", "mpc", "r(k+d … k+d+N<sub>p</sub>−1)", "b", (0.75, 0))
-    p.box("map", "<b>Channels → segments</b><br>S2 = 4.5 + u<sub>y</sub>/2<br>S3 = 4.5 − u<sub>x</sub><br>"
-          "S4 = 4.5 − u<sub>y</sub>/2<br>clip 0–9 psi", 1120, 180, 160, 120)
+          "min Σ<sub>i</sub> (C x(k+N+1+i) + w − r(k+N+i))² + R<sub>u</sub> Σ<sub>i</sub> Δδ(k+i)²<br>"
+          "R<sub>u</sub> = 10⁻⁵ m²/psi²", 640, 190, 440, 100)
+    p.edge("win", "mpc", "r(k+N … k+N+N<sub>p</sub>−1)", "b", (0.75, 0))
+    p.box("map", "<b>Channels → segments</b><br>S2 = 4.5 + δ<sub>y</sub>/2<br>S3 = 4.5 − δ<sub>x</sub><br>"
+          "S4 = 4.5 − δ<sub>y</sub>/2<br>clip 0–9 psi", 1120, 180, 160, 120)
     p.box("plant", PLANT_LABEL, 1360, 185, 200, 110, PLANT)
     p.box("out", "tip y", 1580, 220, 50, 40, TEXT)
-    p.edge("mpc", "map", "u<sub>x</sub>, u<sub>y</sub>")
+    p.edge("mpc", "map", "δ<sub>x</sub>, δ<sub>y</sub>")
     p.edge("map", "plant", "S2–S4")
     p.edge("plant", "out")
     p.box("chan", "<b>Channel pressures</b><br>p<sub>x</sub> = −mean(S3 pouches)<br>"
           "p<sub>y</sub> = mean(S2 − S4 pouches)<br>(5 pouches each)", 90, 400, 220, 100)
-    p.box("kf", "<b>Kalman filter</b> on [x; tip offset o]<br>measurements: tip, channel pressure<br>"
+    p.box("kf", "<b>Kalman filter</b> on [x; tip offset w]<br>measurements: tip, channel pressure<br>"
           "x<sub>1</sub> = channel pressure", 350, 400, 270, 100)
-    p.box("pred", "<b>Delay predictor</b><br>x(k+d) = A<sub>d</sub><sup>d</sup> x(k) + Σ<sub>i</sub> "
-          "A<sub>d</sub><sup>d−1−i</sup> B<sub>d</sub> u(k−d+i)", 660, 405, 300, 90)
-    p.box("buf", "<b>Command buffer</b><br>applied channel commands<br>u<sub>x</sub> = 4.5 − S3, "
-          "u<sub>y</sub> = S2 − S4", 1010, 405, 220, 90, MODEL)
+    p.box("pred", "<b>Delay predictor</b><br>x(k+N) = A<sub>d</sub><sup>N</sup> x(k) + Σ<sub>i</sub> "
+          "A<sub>d</sub><sup>N−1−i</sup> B<sub>d</sub> " + DB + "(k−N+i)", 660, 405, 300, 90)
+    p.box("buf", "<b>Command buffer</b><br>applied channel corrections<br>" + DB + "<sub>x</sub> = 4.5 − S3, "
+          + DB + "<sub>y</sub> = S2 − S4", 1010, 405, 220, 90, MODEL)
     p.edge("chan", "kf", "p<sub>x</sub>, p<sub>y</sub>")
     p.edge("kf", "pred", "x(k)")
     p.edge("buf", "pred", "", "l", "r")
-    p.edge("buf", "kf", "u(k−d) (time update)", "b", "b", pts=((1120, 540), (485, 540)))
+    p.edge("buf", "kf", DB + "(k−N) (time update)", "b", "b", pts=((1120, 540), (485, 540)))
     p.edge("map", "buf", "applied (after clip)", "b", (0.75, 0), pts=((1200, 350), (1175, 350)))
-    p.edge("pred", "mpc", "x(k+d)", "t", (0.3, 1), pts=((810, 340), (772, 340)))
-    p.edge("kf", "mpc", "offset o", "t", (0.05, 1), pts=((485, 340), (662, 340)))
+    p.edge("pred", "mpc", "x(k+N)", "t", (0.3, 1), pts=((810, 340), (772, 340)))
+    p.edge("kf", "mpc", "offset w", "t", (0.05, 1), pts=((485, 340), (662, 340)))
     p.edge("plant", "chan", "pouch pressures", "b", "b", pts=((1460, 590), (200, 590)), lx=-0.4)
     p.edge("plant", "kf", "tip x, y", (0.2, 1), (0.25, 1), pts=((1400, 570), (417, 570)), lx=-0.3)
     p.box("note", "Code: softarm.controllers.KalmanDelayMPC(preview=\"oracle\") with the true "
           "future reference, as built by softarm.controllers.known_reference. F: per-channel state-space model "
-          "x<sub>n+1</sub> = A<sub>d</sub> x<sub>n</sub> + B<sub>d</sub> u<sub>n−d</sub> identified from "
+          "x<sub>k+1</sub> = A<sub>d</sub> x<sub>k</sub> + B<sub>d</sub> " + DB + "<sub>k−N</sub> identified from "
           "frequency responses (scripts/sysid_frf.py). Unlike M2, F does not model z and treats x and y "
-          "as independent channels.<br><br>" + LEGEND, 60, 650, 1250, 110, NOTE)
+          "as independent channels.<br><br>" + LEGEND_MPC, 60, 650, 1250, 110, NOTE)
     return p
 
 

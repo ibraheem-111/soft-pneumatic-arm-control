@@ -65,7 +65,7 @@ class AxisController:
         self.Ad_d = np.linalg.matrix_power(Ad, d)
         self.W = np.column_stack([np.linalg.matrix_power(Ad, d - 1 - i) @ Bd for i in range(d)]) if d else np.zeros((n, 0))
 
-        # MPC on outputs C x_{n+d+1+i}, i = 0..H-1, driven by u_{n+j}, j <= i
+        # MPC on outputs C x_{n+d+1+i}, i = 0..N_p-1, driven by u_{n+j}, j <= i
         powers = [np.eye(n)]
         for _ in range(horizon):
             powers.append(Ad @ powers[-1])

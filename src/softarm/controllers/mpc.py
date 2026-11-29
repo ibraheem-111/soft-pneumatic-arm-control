@@ -6,8 +6,8 @@ Every 10 ms step k (state X from model.measured_state, input u = command - 4.5 p
      X(k+N) = A^N X(k) + sum_i A^(N-1-i) B u(k-N+i).
   3. Model-error offset w: tip measured now minus the tip predicted for now N steps ago,
      low-pass filtered (time constant offset_tau_s), held constant over the horizon.
-  4. Minimise sum_{i=0..H-1} |C X(k+N+1+i) + w - r(k+N+i)|^2 + R_u sum |u(k+i) - u(k+i-1)|^2
-     over u(k..k+H-1) (unconstrained, closed form, first move applied, then clipped to
+  4. Minimise sum_{i=0..N_p-1} |C X(k+N+1+i) + w - r(k+N+i)|^2 + R_u sum |u(k+i) - u(k+i-1)|^2
+     over u(k..k+N_p-1) (unconstrained, closed form, first move applied, then clipped to
      0-9 psi; the clipped command enters step 2). r: the known reference, ref_mm[k] in mm
      relative to the settled tip (the harness's reference at sample k); `ref` passed to
      compute() is not used. Output k+N+1+i is paired with r(k+N+i) because the harness scores
