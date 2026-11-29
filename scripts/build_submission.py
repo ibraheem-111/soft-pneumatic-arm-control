@@ -193,8 +193,8 @@ $X_{k+1} = AX_k + B\delta_k$, tip $y = CX$.
 its low-pass (0.5 s) is an offset $w$ added to every prediction:
 $w_k = w_{k-1} + \alpha(e_k - w_{k-1})$, $\alpha = 1 - e^{-0.01/0.5}$.
 
-**Optimisation.** Choose the next $H = 100$ corrections (1 s) to minimise
-$$J = \sum_{i=0}^{H-1}\big\|C\hat X_{k+1+i} + w - r(t_k + (i+1)\,\Delta t)\big\|^2 + R_u\sum_{i=0}^{H-1}\big\|\delta_{k+i}-\delta_{k+i-1}\big\|^2$$
+**Optimisation.** Choose the next $N_p = 100$ corrections (1 s) to minimise
+$$J = \sum_{i=0}^{N_p-1}\big\|C\hat X_{k+1+i} + w - r(t_k + (i+1)\,\Delta t)\big\|^2 + R_u\sum_{i=0}^{N_p-1}\big\|\delta_{k+i}-\delta_{k+i-1}\big\|^2$$
 The tip after step $k+i$ is compared with the reference at that step's time, exactly as the evaluator scores it.
 With $\hat Y = \Phi X_k + \Gamma U$ ($\Phi_i = CA^{i+1}$, $\Gamma_{ij} = CA^{i-j}B$ for $j \le i$, $D$ the
 first-difference matrix), setting $\partial J/\partial U = 0$:
@@ -274,7 +274,7 @@ class PreviewMPC:
         X = np.concatenate([tip, vel, np.asarray(obs["segment_pressures"], float) - BIAS_PSI])
         if self.x_pred is not None:                                              # model offset
             self.offset += self.alpha * ((tip - self.C @ self.x_pred) - self.offset)
-        window = 1000.0 * np.array([reference(t + s) for s in self.steps_ahead])  # mm, (H, 2)
+        window = 1000.0 * np.array([reference(t + s) for s in self.steps_ahead])  # mm, (N_p, 2)
         delta = (self.g_r @ window.reshape(-1) + self.g_x @ X
                  + self.g_w @ self.offset + self.g_u @ self.delta_prev)
         segments = np.clip(BIAS_PSI + PAIRS @ delta, 0.0, LIMIT_PSI)
@@ -798,8 +798,8 @@ tip $y = CX$.
 its low-pass (0.5 s) is an offset $w$ added to every prediction:
 $w_k = w_{k-1} + \alpha(e_k - w_{k-1})$, $\alpha = 1 - e^{-0.01/0.5}$.
 
-**Optimisation.** Choose the next $H = 100$ corrections (1 s) to minimise
-$$J = \sum_{i=0}^{H-1}\big\|C\hat X_{k+1+i} + w - r(t_k + (i+1)\,\Delta t)\big\|^2 + R_u\sum_{i=0}^{H-1}\big\|\delta_{k+i}-\delta_{k+i-1}\big\|^2$$
+**Optimisation.** Choose the next $N_p = 100$ corrections (1 s) to minimise
+$$J = \sum_{i=0}^{N_p-1}\big\|C\hat X_{k+1+i} + w - r(t_k + (i+1)\,\Delta t)\big\|^2 + R_u\sum_{i=0}^{N_p-1}\big\|\delta_{k+i}-\delta_{k+i-1}\big\|^2$$
 With $\hat Y = \Phi X_k + \Gamma U$ ($\Phi_i = CA^{i+1}$, $\Gamma_{ij} = CA^{i-j}B$ for $j \le i$, $D$ the
 first-difference matrix), setting $\partial J/\partial U = 0$:
 $$U^\star = \big(\Gamma^\top\Gamma + R_u D^\top D\big)^{-1}\Big[\Gamma^\top\big(\mathcal R - \Phi X_k - \mathbf 1\otimes w\big) + R_u D^\top e_1\,\delta_{k-1}\Big]$$
@@ -877,7 +877,7 @@ class PreviewMPC:
         X = np.concatenate(parts)
         if self.x_pred is not None:                                              # model offset
             self.offset += self.alpha * ((tip - self.C @ self.x_pred) - self.offset)
-        window = 1000.0 * np.array([reference(t + s) for s in self.steps_ahead])  # mm, (H, 2)
+        window = 1000.0 * np.array([reference(t + s) for s in self.steps_ahead])  # mm, (N_p, 2)
         delta = (self.g_r @ window.reshape(-1) + self.g_x @ X
                  + self.g_w @ self.offset + self.g_u @ self.delta_prev)
         segments = np.clip(BIAS_PSI + PAIRS @ delta, 0.0, LIMIT_PSI)

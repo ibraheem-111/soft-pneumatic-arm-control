@@ -68,7 +68,7 @@ isolates the observer (the λ = 8 SMC differs from the NDOSMC in both gain and o
 <li><b>MPC (M2)</b>: state \(X = (y, p)\) (tip and measured S2–S4 pressure, deviations from the settled pose), M2
 discretised at 10 ms. Each step: predict 50 steps across the dead time with the commands already sent; add a model-error
 correction \(w\) (measured tip minus the tip predicted 0.5 s earlier, low-pass 0.5 s); minimise over the next H commands
-<div class="eqn">\[ J = \sum_{i=0}^{H-1} \big\| \hat y_{k+N+1+i} + w - r_{k+N+i} \big\|^2 + R_u \sum_{i=0}^{H-1} \big\| u_{k+i} - u_{k+i-1} \big\|^2,\qquad N = 50 \]</div>
+<div class="eqn">\[ J = \sum_{i=0}^{N_p-1} \big\| \hat y_{k+N+1+i} + w - r_{k+N+i} \big\|^2 + R_u \sum_{i=0}^{N_p-1} \big\| u_{k+i} - u_{k+i-1} \big\|^2,\qquad N = 50 \]</div>
 in closed form (unconstrained), apply the first move, clip to 0–9 psi. <b>Horizon</b>: H steps of 10 ms after the 0.5 s
 dead time, so 25 steps = 0.25 s (looks 0.5–0.75 s ahead), 100 steps = 1 s (0.5–1.5 s ahead), 300 steps = 3 s
 (0.5–3.5 s ahead). R<sub>u</sub> (mm²/psi²) tuned per horizon on a separate circle (5 mm, 0.07 Hz, seed 5).</li>

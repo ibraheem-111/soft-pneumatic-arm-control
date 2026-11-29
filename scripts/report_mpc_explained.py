@@ -28,7 +28,7 @@ THEORY = r"""
 <ol><li>Estimate the current state from the measurements (tip, pouch pressures).</li>
 <li>Predict across the 0.5 s dead time with the commands already sent (they cannot be changed).</li>
 <li>Estimate a tip offset that the model does not explain.</li>
-<li>Choose the next \(H\) commands that make the predicted tip follow the known reference \(r(k+N) \dots r(k+N+H-1)\)
+<li>Choose the next \(N_p\) commands that make the predicted tip follow the known reference \(r(k+N) \dots r(k+N+N_p-1)\)
 with smooth commands. No constraints, so the optimum is a closed-form linear map. Apply only the first command, clip it
 to 0–9 psi, and repeat next step.</li></ol>
 <p>The difference between them is the model (M2 or F), the state estimate, and the offset.</p></section>
@@ -52,44 +52,44 @@ steps ago, and low-passed with a 0.5 s time constant:</p>
 <p>\(w\) is held constant over the horizon: an output disturbance added to every predicted tip.</p></section>
 
 <section><h2>4 · MPC on M2: cost and solution</h2>
-<p>Stack the predicted tips over the horizon and the free commands \(U = (u_k, \dots, u_{k+H-1})\):</p>
+<p>Stack the predicted tips over the horizon and the free commands \(U = (u_k, \dots, u_{k+N_p-1})\):</p>
 <div class="eqn">\[ \hat Y = \begin{bmatrix} C\hat X_{k+N+1} \\ \vdots \\ C\hat X_{k+N+H} \end{bmatrix} = \Phi\,\hat X_{k+N} + \Gamma\,U,
 \qquad \Phi_i = C A^{i+1}, \qquad \Gamma_{ij} = C A^{i-j} B\ \ (j \le i) \]</div>
 <p>Cost: tracking error of the offset-corrected prediction against the known reference, plus a penalty on command changes
 (\(D\) is the first-difference matrix):</p>
-<div class="eqn">\[ J = \sum_{i=0}^{H-1} \big\| C\hat X_{k+N+1+i} + w - r_{k+N+i} \big\|^2 + R_u \sum_{i=0}^{H-1} \big\| u_{k+i} - u_{k+i-1} \big\|^2
+<div class="eqn">\[ J = \sum_{i=0}^{N_p-1} \big\| C\hat X_{k+N+1+i} + w - r_{k+N+i} \big\|^2 + R_u \sum_{i=0}^{N_p-1} \big\| u_{k+i} - u_{k+i-1} \big\|^2
  = \big\|\hat Y + \mathbf{1}\otimes w - \mathcal R\big\|^2 + R_u\big\|DU - e_1 u_{k-1}\big\|^2 \]</div>
 <p>Setting \(\partial J/\partial U = 0\):</p>
 <div class="eqn">\[ U^\star = \big(\Gamma^\top\Gamma + R_u D^\top D\big)^{-1}\Big[\Gamma^\top\big(\mathcal R - \Phi\hat X_{k+N} - \mathbf 1\otimes w\big) + R_u D^\top e_1\,u_{k-1}\Big] \]</div>
 <p>Only the first block row is used. It is a fixed linear law, computed once:</p>
 <div class="eqn">\[ u_k = g_r\,\mathcal R + g_x\,\hat X_{k+N} + g_w\,w + g_u\,u_{k-1}, \qquad u_\mathrm{cmd} = \mathrm{clip}_{[0,9]}(4.5 + u_k) \]</div>
-<ul><li>\(g_r\): feedforward over the whole reference window, so corners are seen up to \(H\) steps after the dead time.</li>
+<ul><li>\(g_r\): feedforward over the whole reference window, so corners are seen up to \(N_p\) steps after the dead time.</li>
 <li>\(g_x, g_w\): feedback on the predicted state and the offset. \(g_u\): smoothing from the command-change penalty.</li>
-<li>Horizon \(H\) = 100 steps = 1 s after the 0.5 s dead time (looks 0.5–1.5 s ahead). \(R_u = 10^{-5}\) mm²/psi², tuned on a
+<li>Horizon \(N_p\) = 100 steps = 1 s after the 0.5 s dead time (looks 0.5–1.5 s ahead). \(R_u = 10^{-5}\) mm²/psi², tuned on a
 separate 5 mm, 0.07 Hz circle. That weight is almost zero, so the law is close to an inverse of M2.</li>
 <li>The clipped command, not \(u_k\), goes into the predictor's buffer, so saturation is accounted for.</li></ul>
 <p>Code: <code>softarm.controllers.DelayMPC</code> (with <code>softarm.models.M2</code>).</p></section>
 
 <section><h2>5 · MPC on F: per-channel model and Kalman filter</h2>
 <p>F treats the planar motion as two independent channels, each driven by one combination of segment commands:</p>
-<div class="eqn">\[ \nu_x = -u_3, \qquad \nu_y = u_2 - u_4, \qquad x^{(j)}_{n+1} = A_d x^{(j)}_n + B_d\,\nu^{(j)}_{n-d}, \qquad y^{(j)} = C x^{(j)} + o^{(j)} \]</div>
+<div class="eqn">\[ \nu_x = -u_3, \qquad \nu_y = u_2 - u_4, \qquad x^{(j)}_{k+1} = A_d x^{(j)}_k + B_d\,\nu^{(j)}_{k-N}, \qquad y^{(j)} = C x^{(j)} + o^{(j)} \]</div>
 <p>\(A_d, B_d, C\) come from frequency-response identification (<code>scripts/sysid_frf.py</code>,
-<code>models/sysid_calibrated_v2.json</code>); \(d = 50\) samples; the first state is the channel pressure. A steady-state
-Kalman filter estimates the augmented state \(z = (x, o)\) from two measurements, tip and channel pressure:</p>
+<code>models/sysid_calibrated_v2.json</code>); \(N = 50\) samples; the first state is the channel pressure. A steady-state
+Kalman filter estimates the augmented state \(z = (x, w)\) from two measurements, tip and channel pressure:</p>
 <div class="eqn">\[ z \leftarrow z + L\big(m - \mathcal H z\big), \qquad m = \begin{bmatrix} y \\ p_\mathrm{ch} \end{bmatrix}, \qquad
 \mathcal H = \begin{bmatrix} C & 1 \\ e_1^\top & 0 \end{bmatrix}, \qquad p_{\mathrm{ch},x} = -\overline{S3},\ \ p_{\mathrm{ch},y} = \overline{S2 - S4} \]</div>
-<p>\(L\) comes from the discrete Riccati equation; the offset \(o\) is modelled as a slow random walk, so the filter
-assigns persistent tip error to it. Then the same predictor and cost as on M2, per channel, with the offset \(o\) in
-place of \(w\):</p>
-<div class="eqn">\[ \hat x_{n+d} = A_d^d x_n + \sum_{i=0}^{d-1} A_d^{d-1-i} B_d\,\nu_{n-d+i}, \qquad
-J = \sum_{i=0}^{H-1}\big(C\hat x_{n+d+1+i} + o - r_{n+d+i}\big)^2 + \rho\sum_{i=0}^{H-1}\big(\Delta\nu_{n+i}\big)^2 \]</div>
-<p>\(H\) = 300 steps = 3 s, \(\rho = 10^{-5}\) m²/psi² (its own tuning). The two channel commands go back to segments:</p>
+<p>\(L\) comes from the discrete Riccati equation; the offset \(w\) is modelled as a slow random walk, so the filter
+assigns persistent tip error to it. Then the same predictor and cost as on M2, per channel, with the offset \(w\) estimated by the filter
+instead of by a low-pass:</p>
+<div class="eqn">\[ \hat x_{k+N} = A_d^N x_k + \sum_{i=0}^{N-1} A_d^{N-1-i} B_d\,\nu_{k-N+i}, \qquad
+J = \sum_{i=0}^{N_p-1}\big(C\hat x_{k+N+1+i} + w - r_{k+N+i}\big)^2 + R_u\sum_{i=0}^{N_p-1}\big(\Delta\nu_{k+i}\big)^2 \]</div>
+<p>\(N_p\) = 300 steps = 3 s, \(R_u = 10^{-5}\) m²/psi² (its own tuning). The two channel commands go back to segments:</p>
 <div class="eqn">\[ S2 = 4.5 + \tfrac{\nu_y}{2}, \qquad S3 = 4.5 - \nu_x, \qquad S4 = 4.5 - \tfrac{\nu_y}{2}, \qquad \mathrm{clipped\ to\ } [0, 9] \]</div>
 <p>Code: <code>softarm.controllers.kalman_mpc</code>, classes <code>AxisController</code> and <code>KalmanDelayMPC</code>.</p></section>
 
 <section><h2>6 · How the MPCs differ from the SMCs</h2><ul>
 <li><b>Look-ahead:</b> the SMC uses \(x_d(t+T)\) and \(\dot x_d(t+T)\); the MPC uses the whole window
-\(x_d(t+T) \dots x_d(t+T+H\Delta t)\), so it starts turning before a corner arrives.</li>
+\(x_d(t+T) \dots x_d(t+T+N_p\Delta t)\), so it starts turning before a corner arrives.</li>
 <li><b>Disturbance:</b> the NDOSMC estimates an input disturbance \(\hat d\) (mm/s) through a 10 s filter; the MPCs
 estimate an output offset (mm): M2 through a 0.5 s low-pass of its prediction error, F through the Kalman filter.</li>
 <li><b>Robustness term:</b> the SMC has a switching term \(-\eta\,\mathrm{sat}(E/\mu)\); the MPC has none. Its feedback is
@@ -102,7 +102,7 @@ READING = r"""<section><h2>8 · Reading the plots</h2><ul>
 measurement-level variations straight to the valves. The MPC on F, with a 3 s horizon and a Kalman filter, is smooth.</li>
 <li><b>Actual disturbance:</b> the same definition as on the SMC page, \(d = \dot x - (-a x + b H(p - p_0))\), measured
 against M2. It spikes at corners in both runs.</li>
-<li><b>Offset:</b> M2's \(w\) spikes at corners and decays (0.5 s low-pass); F's \(o\) moves slowly with the
+<li><b>Offset:</b> M2's \(w\) spikes at corners and decays (0.5 s low-pass); F's \(w\) moves slowly with the
 lap and is larger on x than on y on every test (the x channel is driven by S3 alone).</li>
 <li><b>Phase portrait:</b> \(E\) is the error the MPC aims to remove first, the offset-corrected predicted tip at
 arrival minus the reference then, \(E = C\hat X_{k+N} + w - r_{k+N}\). There is no sliding line: the MPC has no
@@ -128,7 +128,7 @@ def main() -> None:
         rows.append(row)
     numbers = ('<section><h2>7 · Numbers per test</h2><p>RMSE after settling (mm, real tracking error), RMS of the actual '
                'disturbance (mm/s, x / y) and RMS of the MPC\'s offset estimate (mm, x / y).</p>'
-               + tbl(["Test", "M2: RMSE", "M2: d", "M2: offset w", "F: RMSE", "F: d", "F: offset o"], rows) + '</section>')
+               + tbl(["Test", "M2: RMSE", "M2: d", "M2: offset w", "F: RMSE", "F: d", "F: offset w"], rows) + '</section>')
 
     per_test = '<section><h2>9 · Each test</h2><p>Figures for every test, in the order of the comparison.</p></section>'
     for t in tests:
