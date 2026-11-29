@@ -16,6 +16,32 @@ person (or agent) can pick up without asking. Keep entries short and dated.
   closed form exactly like M2 (unconstrained, first move only, clipped afterwards); the decision variable is
   δ ∈ ℝ² (S1/S3 and S2/S4 in opposing pairs), each segment command drives its five pouches. The notebooks call the
   horizon H; diagrams and report use N_p (H is only the pressure map).
+- Excitation at several biases and amplitudes plus slow nested triangles, both simulators
+  (`softarm.experiments.excitation_levels`, `scripts/excitation_levels.py`, outputs in
+  `docs/figures/excitation_levels/`). Odd random-phase multisines (period 100 s, 0.01-2 Hz, x and y on
+  interleaved lines, even lines empty) at biases 2.5/4.5/6.5 psi x peak amplitudes 0.5/1.5/2.5 psi, every
+  command within 0-9 psi; triangles of peak 4.5/3/1.5 psi at periods 100/20/5 s. Both simulators are linear
+  over this range: across bias and amplitude the fitted gain changes by under 1 % and wn by under 1.5 %,
+  the actuator is unchanged (make_sim tau 0.57-0.59 s, gain 0.96-0.99, no dead time; calibrated
+  0.57-0.63 s, 1.06-1.17, 0.48-0.50 s), distortion at the non-excited lines is -105 to -134 dB on make_sim
+  (cubic, negligible), and a model fitted at 4.5/1.5 psi scores the same as each run's own fit. No
+  hysteresis: the 0.01 Hz triangle loops match the linear model's own lag loop to within about 0.05 mm of
+  a 32 mm range. On make_calibrated_sim the x channel (S3 alone) shows -30 to -44 dB at the non-excited
+  lines, larger at smaller amplitude, i.e. the sealed S1 reservoir's drift, not nonlinearity.
+- make_sim's tip response droops about 3 % between DC (1.816 mm/psi; step-and-hold 1.819-1.821) and
+  0.2-0.5 Hz, before the 7 rad/s resonance. Neither M2's first-order nor M3's second-order mechanics can
+  follow both, so their fitted gain depends on the excitation (multisine-fitted first order: 1.92 mm/psi).
+  Proposed model: M3's mechanics times one slow pole-zero pair, tip_i/nu_i = K wn^2/(s^2 + 2 zeta wn s +
+  wn^2) (s/z + 1)/(s/p + 1), fitted to the multisine frequency response (1 % relative error):
+  K = 1.816, wn = 7.017 rad/s, zeta = 0.627, z = 0.99, p = 0.94 rad/s, identical for x and y. Free-run
+  RMSE on the triangles (not used for fitting), x / y mm: proposed 0.019 / 0.021, submitted M2sim
+  0.086 / 0.074, M3sim 0.097 / 0.079; at the 5 s triangles 0.052 / 0.053 vs 0.085 / 0.085 and
+  0.088 / 0.096. As `softarm.models.M4` (10 states: q, v, λ, p; λ carried by `lambda_step`); on the
+  notebook's own §3 validation (make_sim seed 3, command to tip) free-run RMSE x / y: random steps
+  0.021 / 0.021 mm (M3 0.069 / 0.072, M2 0.181 / 0.170), chirp 0.042 / 0.042 (0.139 / 0.142,
+  0.424 / 0.422). Inside the MPC (controller session, MPC Tuning Sweep artifact, version 6): 14-path
+  mean RMSE after 2 s at N_p 75, R_u 0.01: M4 0.0168, M3 0.0319, M2 0.0963 mm; whole-run 0.701 / 0.703 /
+  0.768 mm (start-up dominates); same CPU time and saturation as M3.
 
 ## 2026-11-15
 

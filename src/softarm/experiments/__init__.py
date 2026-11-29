@@ -10,4 +10,6 @@ notebooks import the module directly (no sys.path):
     mpc_m3.py          MPC on M3: R_u tuning and tracking figure (scripts/mpc_m3.py, notebooks/mpc_m3.ipynb)
     model_check.py     every model against the simulator under the same excitation
                        (scripts/compare_models_excitation.py, notebooks/model_check_excitation.ipynb)
+    excitation_levels.py  multisines at several biases and amplitudes, and slow nested triangles
+                       (scripts/excitation_levels.py)
 """
