@@ -36,7 +36,12 @@ person (or agent) can pick up without asking. Keep entries short and dated.
   K = 1.816, wn = 7.017 rad/s, zeta = 0.627, z = 0.99, p = 0.94 rad/s, identical for x and y. Free-run
   RMSE on the triangles (not used for fitting), x / y mm: proposed 0.019 / 0.021, submitted M2sim
   0.086 / 0.074, M3sim 0.097 / 0.079; at the 5 s triangles 0.052 / 0.053 vs 0.085 / 0.085 and
-  0.088 / 0.096. Not yet tried inside the MPC (one extra, unmeasured state per axis).
+  0.088 / 0.096. As `softarm.models.M4` (10 states: q, v, λ, p; λ carried by `lambda_step`); on the
+  notebook's own §3 validation (make_sim seed 3, command to tip) free-run RMSE x / y: random steps
+  0.021 / 0.021 mm (M3 0.069 / 0.072, M2 0.181 / 0.170), chirp 0.042 / 0.042 (0.139 / 0.142,
+  0.424 / 0.422). Inside the MPC (controller session, MPC Tuning Sweep artifact, version 6): 14-path
+  mean RMSE after 2 s at N_p 75, R_u 0.01: M4 0.0168, M3 0.0319, M2 0.0963 mm; whole-run 0.701 / 0.703 /
+  0.768 mm (start-up dominates); same CPU time and saturation as M3.
 
 ## 2026-11-15
 
