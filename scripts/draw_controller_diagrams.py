@@ -20,7 +20,8 @@ Signals are in mm (tip) and psi (pressure).
 controllers.drawio also holds pages edited by hand in diagrams.net ("simplest_MPC_representation",
 "simplified_MPC", "3 input MPC diagram"). The script merges by page name: it replaces only the pages
 listed above and keeps every other page, and its position, unchanged. A hand edit to one of the pages
-listed above is overwritten when the script runs.
+listed above is overwritten when the script runs, except for pages in HAND_EDITED ("3 input MPC (detailed)"),
+which a full run skips; --only regenerates them explicitly.
 
 Writes docs/diagrams/controllers.drawio (open with draw.io / diagrams.net, or the VS Code
 Draw.io Integration extension).
@@ -657,6 +658,9 @@ def mpc_f_page() -> Page:
     return p
 
 
+# Generated pages later edited by hand; a full run skips them so the hand edits survive.
+HAND_EDITED = {"3 input MPC (detailed)"}
+
 # A page generated here that is missing from the file goes after this page (or at the end).
 PLACE_AFTER = {"MPC M2 submission (Simulink)": "MPC M2 submission (IEEE)",
                "MPC M2 submission (Simulink): Offset estimator": "MPC M2 submission (Simulink)",
@@ -707,6 +711,8 @@ def main() -> None:
     out = Path(args[args.index("--out") + 1]) if "--out" in args else OUT
     if "--only" in args:
         pages = [p for p in pages if args[args.index("--only") + 1] in p.name]
+    else:                    # pages since edited by hand in diagrams.net: regenerate only on request (--only)
+        pages = [p for p in pages if p.name not in HAND_EDITED]
     blocks = merge(out.read_text() if out.exists() else "", pages)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text('<mxfile host="Electron" agent="scripts/draw_controller_diagrams.py">'
