@@ -11,6 +11,9 @@ Pages this script draws, from the code:
     10 of the same notebook), IEEE style, with the dead-time predictor and its correction buffer
   - "SMC known ref", "NDOSMC known ref": delay-aware SMC (lambda = 8 and 4, observer off) and NDOSMC
   - "MPC on M2", "MPC on F": MPC with the reference known (make_calibrated_sim)
+  - "Simple: ..." pages, one per model (M2, M3, F) and per MPC (M2/M3 on make_sim, M2/M3/F on
+    make_calibrated_sim): words in blocks, large type, no equations, for the report; each links to its
+    equations (EQ_URL)
 The plant is drawn as one block (it is the simulator); G/(tau s + 1), H and a/(s + a) are the controller's
 internal model (M2), listed in the page notes.
 The last four pages (softarm.controllers.DelayAwareNDOSMC, DelayMPC, KalmanDelayMPC) (softarm.controllers.DelayAwareNDOSMC, DelayMPC, KalmanDelayMPC): blue blocks run in the
@@ -658,6 +661,131 @@ def mpc_f_page() -> Page:
     return p
 
 
+# ------------------------------------------------ simple report pages (words in blocks, big text, no equations)
+
+EQ_URL = "https://claude.ai/artifact/UzKNX4RatGbgRBQ925Mqqq"     # the equations, one section per page (#anchor)
+B_FS, E_FS = 24, 22                                               # block and signal font sizes (px)
+R_BLOCK = ("rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.5;"
+           f"fontSize={B_FS};" + FONT)
+R_TEXT = f"text;html=1;align=center;verticalAlign=middle;fontSize={B_FS};" + FONT
+R_LINK = "text;html=1;align=left;verticalAlign=middle;fontSize=18;" + FONT
+R_EDGE = ("edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classic;endFill=1;endSize=9;strokeColor=#000000;"
+          f"strokeWidth=1.5;fontSize={E_FS};labelBackgroundColor=#FFFFFF;jumpStyle=arc;jumpSize=12;" + FONT)
+
+
+class ReportPage(IEEEPage):
+    """Few blocks, words only, large type, for a report figure; the equations sit behind the link at the bottom."""
+    edge_style = R_EDGE
+
+    def link_box(self, anchor: str, y: float) -> None:
+        url = f"{EQ_URL}#{anchor}"
+        self.box("eq", f'Equations: <a href="{url}">{url}</a>', 20, y, self.size[0] - 40, 30, R_LINK)
+
+
+def simple_model_page(model: str) -> ReportPage:
+    """Model structure as a chain of named blocks: command -> (dead time) -> actuator -> pressure -> tip."""
+    mech = {"M2": "Arm mechanics<br>(first order)", "M3": "Arm mechanics<br>(second order)",
+            "F": "Tip dynamics<br>(second order,<br>from frequency<br>response)"}[model]
+    p = ReportPage(f"Simple: {model} model", 1500, 330)
+    sub = lambda s: f"<sub>{s}</sub>"    # noqa: E731
+    y0 = 110
+    p.box("u", "<i>u</i>" if model != "F" else "<i>ν</i>", 10, y0 - 20, 40, 40, R_TEXT)
+    p.box("dead", "Dead time<br><i>T</i>", 90, y0 - 50, 170, 100, R_BLOCK)
+    p.box("lag", "Pneumatic lag", 320, y0 - 50, 200, 100, R_BLOCK)
+    if model == "F":
+        p.box("mech", mech, 640, y0 - 70, 260, 140, R_BLOCK)
+        last = "mech"
+    else:
+        p.box("map", "Pressure-to-tip<br>map <i>H</i>", 640, y0 - 50, 230, 100, R_BLOCK)
+        p.box("mech", mech, 940, y0 - 50, 240, 100, R_BLOCK)
+        last = "mech"
+    p.box("y", "<i>y</i>", 1000 if model == "F" else 1300, y0 - 20, 40, 40, R_TEXT)
+    p.dot("ptap", 580, y0, 4)
+    p.link("u", "dead")
+    p.link("dead", "lag")
+    p.link("lag", "ptap", "<i>p</i>", arrow=False, ly=-18)
+    p.link("ptap", "map" if model != "F" else "mech")
+    if model != "F":
+        p.link("map", "mech")
+    p.link(last, "y")
+    p.box("pout", "<i>p</i> (measured)", 500, 200, 160, 30, R_TEXT.replace(f"fontSize={B_FS}", f"fontSize={E_FS}"))
+    p.link("ptap", "pout", out="b", inn="t")
+    note = ("Dead time <i>T</i> = 0.5 s on <span style=\"font-family:Courier New\">make_calibrated_sim</span>, "
+            "none on <span style=\"font-family:Courier New\">make_sim</span>.")
+    if model == "F":
+        note = "One model per channel (x, y); <i>ν</i> is the channel command. Dead time 0.5 s."
+    p.box("note", note, 20, 245, 1460, 30, R_LINK)
+    p.link_box({"M2": "m2-model", "M3": "m3-model", "F": "f-model"}[model], 285)
+    return p
+
+
+def simple_mpc_page(model: str, plant: str) -> ReportPage:
+    """The MPC loop as named blocks. plant: "make_sim" (4 segments, pair allocation, no dead time) or
+    "make_calibrated_sim" (3 segments, dead time, predictor). model F uses a Kalman filter instead of a measured state."""
+    sim = plant == "make_sim"
+    kal = model == "F"
+    p = ReportPage(f"Simple: MPC {model} {plant}", 1500, 760)
+    sub = lambda s: f"<sub>{s}</sub>"    # noqa: E731
+    y0 = 105
+    p.box("r", "<i>r</i>(<i>t</i>)", 0, y0 - 20, 50, 40, R_TEXT)
+    p.box("prev", "Reference<br>preview", 80, y0 - 50, 180, 100, R_BLOCK)
+    p.box("mpc", f"MPC<br>({model})", 320, y0 - 50, 160, 100, R_BLOCK)
+    alloc = "Pair<br>allocation" if sim else ("Channels to<br>segments" if kal else "Bias<br>+4.5 psi")
+    p.box("alloc", alloc, 540, y0 - 50, 180, 100, R_BLOCK)
+    p.box("sat", "Saturation<br>0–9 psi", 770, y0 - 50, 170, 100, R_BLOCK)
+    p.box("plant", f"Plant<br><span style=\"font-family:Courier New;font-size:19px\">{plant}</span>", 1010, y0 - 50, 300, 100,
+          R_BLOCK)
+    p.box("y", "<i>y</i>", 1440, y0 - 20, 40, 40, R_TEXT)
+    p.dot("utap", 975, y0, 4)
+    p.dot("ytap", 1380, y0, 4)
+    p.link("r", "prev")
+    p.link("prev", "mpc")
+    p.link("mpc", "alloc", "<i>δ</i>" if not kal else "<i>ν</i>", ly=-20)
+    p.link("alloc", "sat")
+    p.link("sat", "utap", arrow=False)
+    p.link("utap", "plant", "<i>u</i>", ly=-20)
+    p.link("plant", "ytap", arrow=False)
+    p.link("ytap", "y")
+
+    y1, y2, bus = 330, 500, 640                  # feedback rows and the measurement bus
+    p.box("mem", "Unit delay" if sim else "Command<br>buffer", 790, y1 - 45, 200, 90, R_BLOCK)
+    p.box("state", "Kalman filter" if kal else ("Measured state<br>(tip, velocity,<br>pressure)" if model == "M3"
+                                                 else "Measured state<br>(tip, pressure)"),
+          1100, y1 - 55, 230, 110, R_BLOCK)
+    p.link("utap", "mem", out="b", inn="t", pts=[(975, y1 - 70), (890, y1 - 70)])
+    p.link("plant", "state", "<i>p</i>", out=(0.3, 1), inn=(0.2, 0), lx=0, ly=-14)
+    p.link("ytap", "state", out="b", inn="r", pts=[(1380, y1)])
+    p.dot("ytap2", 1380, y1, 4)
+    if sim:
+        p.dot("xtap", 640, y2, 4)
+        p.link("state", "xtap", "<i>X</i>", out="b", inn="r", pts=[(1215, y2)], lx=0.3, ly=-18, arrow=False)
+        p.link("xtap", "mpc", out="t", inn=(0.75, 1), pts=[(640, 200), (440, 200)])
+        src = "xtap"
+    else:
+        p.box("pred", "Dead-time<br>predictor", 540, y2 - 50, 200, 100, R_BLOCK)
+        p.link("state", "pred", "<i>X</i>" if not kal else "<i>x̂</i>", out="b", inn="r", pts=[(1215, y2)], lx=0.3, ly=-18)
+        p.link("mem", "pred", out="b", inn=(0.75, 0))
+        p.link("pred", "mpc", "<i>X̂</i>" if not kal else "<i>x̂</i>, offset", out=(0.25, 0), inn=(0.75, 1),
+               pts=[(590, 200), (440, 200)], lx=0.5, ly=-16)
+        src = "pred"
+    if not kal:
+        p.box("off", "Offset<br>estimator", 180, y2 - 50, 200, 100, R_BLOCK)
+        p.link(src, "off", out="l", inn="r")
+        p.link("off", "mpc", "<i>w</i>", out="t", inn=(0.25, 1), lx=0.4, ly=-16)
+        p.link("ytap2", "off", "<i>y</i>", out="b", inn="b", pts=[(1380, bus), (280, bus)], lx=0.9, ly=-18)
+        if sim:
+            p.link("mem", "off", out="b", inn=(0.85, 0), pts=[(890, 430), (350, 430)])
+    else:
+        p.link("mem", "state", "", out="r", inn="l")
+    p.box("note", ("Each segment command drives its five pouches. " if sim else "")
+          + ("Three segments S2–S4; S1 is sealed. " if not sim and not kal else "")
+          + ("One filter, predictor and MPC per channel (x, y). " if kal else "")
+          + "Dead time 0.5 s." * (not sim) + " The MPC is unconstrained and solved in closed form; only the first move is applied.",
+          20, 675, 1460, 30, R_LINK)
+    p.link_box("mpc-make-sim" if sim else ("mpc-f" if kal else "mpc-calibrated"), 712)
+    return p
+
+
 # Generated pages later edited by hand; a full run skips them so the hand edits survive.
 HAND_EDITED = {"3 input MPC (detailed)"}
 
@@ -706,6 +834,12 @@ def main() -> None:
                  "SMC page plus the observer, which acts on the predicted tip q̂."),
         mpc_m2_page(),
         mpc_f_page(),
+        *[simple_model_page(m) for m in ("M2", "M3", "F")],
+        simple_mpc_page("M2", "make_sim"),
+        simple_mpc_page("M3", "make_sim"),
+        simple_mpc_page("M2", "make_calibrated_sim"),
+        simple_mpc_page("M3", "make_calibrated_sim"),
+        simple_mpc_page("F", "make_calibrated_sim"),
     ]
     args = sys.argv[1:]
     out = Path(args[args.index("--out") + 1]) if "--out" in args else OUT
