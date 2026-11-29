@@ -51,6 +51,8 @@ GROUP = ("rounded=1;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#7F7F7F;da
 EDGE = ("edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;strokeWidth=1.5;"
         "fontSize=12;jumpStyle=arc;jumpSize=10;labelBackgroundColor=#FFFFFF;")
 PORT = {"l": (0, 0.5), "r": (1, 0.5), "t": (0.5, 0), "b": (0.5, 1)}
+# R_u (mm²/psi²) of the make_sim submission controllers, as in their notebooks' controller cells
+R_U = {"M2": "0.1", "M3": "0.01"}
 
 
 class Page:
@@ -237,7 +239,7 @@ def submission_page(m3: bool = False) -> IEEEPage:
                 f"({i('H')}{i('p')}){sub(i('i'))}; {i('τ')} = 0.60 s, {i('G')} = 1, {i('a')}{sub(i('x'))} = 4.66 s⁻¹, "
                 f"{i('a')}{sub(i('y'))} = 4.69 s⁻¹, pressure map {i('H')} ∈ ℝ<sup>2×4</sup> (≈ 1.84 mm/psi).")
     p.box("note", f"Δ{i('t')} = 10 ms; prediction horizon {i('N')}<sub>p</sub> = 100 steps (1 s); "
-                  f"{i('R')}{sub(i('u'))} = {'0.01' if m3 else '0.1'} mm²/psi²; "
+                  f"{i('R')}{sub(i('u'))} = {R_U['M3' if m3 else 'M2']} mm²/psi²; "
                   f"{i('P')} = [1 0 −1 0; 0 1 0 −1]<sup>T</sup> maps ({i('δ')}{sub(i('x'))}, {i('δ')}{sub(i('y'))}) to S1–S4; "
                   f"{i('α')} = 1 − e<sup>−Δ<i>t</i>/0.5 s</sup>; each segment command drives its five pouches. "
                   f"Controller's internal model ({'M3' if m3 else 'M2'}, in {i('A')}, {i('B')}, {i('C')} and the gains): "
@@ -402,7 +404,7 @@ def simulink_page(m3: bool = False) -> SimulinkPage:
              f"{i('a')}<sub>y</sub> = 4.69 s⁻¹, pressure map {i('H')} ∈ ℝ<sup>2×4</sup>.")
     p.box("note", f"Fixed-step discrete, Δ{i('t')} = 10 ms. {i('g')}<sub>r</sub>, {i('g')}<sub>x</sub>, {i('g')}<sub>w</sub>, "
                   f"{i('g')}<sub>u</sub>: first block row of the closed-form MPC solution (prediction horizon {i('N')}<sub>p</sub> = 100 steps, "
-                  f"{i('R')}<sub>u</sub> = {'0.01' if m3 else '0.1'}). {i('P')} = [1 0 −1 0; 0 1 0 −1]<sup>T</sup>. Each segment command drives "
+                  f"{i('R')}<sub>u</sub> = {R_U['M3' if m3 else 'M2']}). {i('P')} = [1 0 −1 0; 0 1 0 −1]<sup>T</sup>. Each segment command drives "
                   f"its five pouches. Controller's internal model (" + model, 20, 610 if m3 else 530, 1100, 40, S_NOTE)
     return p
 
@@ -574,17 +576,17 @@ def mpc_m2_page() -> Page:
     p = Page("MPC on M2", "MPC on M2, reference known")
     p.box("grp", "Controller (every 10 ms; state X = (y, p) ∈ ℝ⁶, input u ∈ ℝ³)", 60, 70, 1250, 560, GROUP)
     p.box("ref", "Known trajectory<br>r(k), all k", 560, 85, 150, 50, TEXT)
-    p.box("win", "<b>Reference window</b><br>r(k+N) … r(k+N+H−1)<br>H = 25 / 100 / 300 steps = 0.25 / 1 / 3 s",
+    p.box("win", "<b>Reference window</b><br>r(k+N) … r(k+N+N<sub>p</sub>−1)<br>N<sub>p</sub> = 25 / 100 / 300 steps = 0.25 / 1 / 3 s",
           760, 80, 320, 70)
     p.edge("ref", "win")
     p.box("mpc", "<b>Unconstrained MPC</b> (closed form, first move only)<br>"
           "min Σ<sub>i</sub> ‖C X(k+N+1+i) + w − r(k+N+i)‖² + R<sub>u</sub> Σ<sub>i</sub> ‖Δu(k+i)‖²<br>"
           "u(k) = g<sub>r</sub> r + g<sub>x</sub> X(k+N) + g<sub>w</sub> w + g<sub>u</sub> u(k−1)",
           640, 190, 470, 110)
-    p.edge("win", "mpc", "r(k+N … k+N+H−1)", "b", (0.75, 0))
+    p.edge("win", "mpc", "r(k+N … k+N+N<sub>p</sub>−1)", "b", (0.75, 0))
     p.box("cmd", "<b>Command</b><br>u<sub>cmd</sub> = 4.5 + u(k)<br>clip 0–9 psi", 1150, 205, 140, 80)
     p.box("plant", PLANT_LABEL, 1360, 190, 200, 110, PLANT)
-    p.box("out", "tip q", 1580, 225, 50, 40, TEXT)
+    p.box("out", "tip y", 1580, 225, 50, 40, TEXT)
     p.edge("mpc", "cmd")
     p.edge("cmd", "plant", "u (S2–S4)")
     p.edge("plant", "out")
@@ -616,17 +618,17 @@ def mpc_f_page() -> Page:
     p.box("grp", "Controller (every 10 ms), one copy per planar channel: x and y; model F per channel "
           "(models/sysid_calibrated_v2.json)", 60, 70, 1250, 560, GROUP)
     p.box("ref", "Known trajectory<br>r(k), all k", 560, 85, 150, 50, TEXT)
-    p.box("win", "<b>Reference window</b><br>r(k+d) … r(k+d+H−1)<br>H = 300 steps = 3 s, d = 50",
+    p.box("win", "<b>Reference window</b><br>r(k+d) … r(k+d+N<sub>p</sub>−1)<br>N<sub>p</sub> = 300 steps = 3 s, d = 50",
           760, 80, 300, 70)
     p.edge("ref", "win")
     p.box("mpc", "<b>Unconstrained MPC</b> (closed form, first move only)<br>"
           "min Σ<sub>i</sub> (C x(k+d+1+i) + o − r(k+d+i))² + ρ Σ<sub>i</sub> Δu(k+i)²<br>"
           "ρ = 10⁻⁵ m²/psi²", 640, 190, 440, 100)
-    p.edge("win", "mpc", "r(k+d … k+d+H−1)", "b", (0.75, 0))
+    p.edge("win", "mpc", "r(k+d … k+d+N<sub>p</sub>−1)", "b", (0.75, 0))
     p.box("map", "<b>Channels → segments</b><br>S2 = 4.5 + u<sub>y</sub>/2<br>S3 = 4.5 − u<sub>x</sub><br>"
           "S4 = 4.5 − u<sub>y</sub>/2<br>clip 0–9 psi", 1120, 180, 160, 120)
     p.box("plant", PLANT_LABEL, 1360, 185, 200, 110, PLANT)
-    p.box("out", "tip q", 1580, 220, 50, 40, TEXT)
+    p.box("out", "tip y", 1580, 220, 50, 40, TEXT)
     p.edge("mpc", "map", "u<sub>x</sub>, u<sub>y</sub>")
     p.edge("map", "plant", "S2–S4")
     p.edge("plant", "out")
