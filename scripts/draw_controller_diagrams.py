@@ -5,6 +5,8 @@ Pages this script draws, from the code:
     trajectory preview), in IEEE style (black lines, Times New Roman, no colour) for the report
   - "MPC M2 submission (Simulink)": the same controller drawn as a Simulink model (gain paths, Sum,
     Saturation, Unit Delay, Mux, ports), and "...: Offset estimator", the inside of that subsystem
+  - "MPC M3 make_sim (IEEE)", "(Simulink)", "...: Offset estimator": the same three pages for the M3 controller
+    (notebooks/Soft_robotic_arm_MPC_M3sim.ipynb); the state adds the tip velocity (backward difference)
   - "3 input MPC (detailed)": the three-input version for make_calibrated_sim (DelayPreviewMPC in section
     10 of the same notebook), IEEE style, with the dead-time predictor and its correction buffer
   - "SMC known ref", "NDOSMC known ref": delay-aware SMC (lambda = 8 and 4, observer off) and NDOSMC
@@ -26,6 +28,7 @@ Draw.io Integration extension).
 Usage:
     uv run python scripts/draw_controller_diagrams.py                 # merge into docs/diagrams/controllers.drawio
     uv run python scripts/draw_controller_diagrams.py --out <path>    # merge into (or create) another file
+    uv run python scripts/draw_controller_diagrams.py --only M3       # replace or add only pages whose name contains M3
 """
 
 import re
@@ -161,10 +164,12 @@ class IEEEPage(Page):
                 '</root></mxGraphModel></diagram>')
 
 
-def submission_page() -> IEEEPage:
+def submission_page(m3: bool = False) -> IEEEPage:
     """The submitted controller: MPC with trajectory preview on M2 identified on make_sim (controller cell of
-    notebooks/Soft_robotic_arm_MPC_M2sim.ipynb). No dead time on this plant; four segments in opposing pairs."""
-    p = IEEEPage("MPC M2 submission (IEEE)", 1450, 470)
+    notebooks/Soft_robotic_arm_MPC_M2sim.ipynb). No dead time on this plant; four segments in opposing pairs.
+    m3: the same controller on M3 (notebooks/Soft_robotic_arm_MPC_M3sim.ipynb): the state adds the tip velocity,
+    a backward difference of the measured tip."""
+    p = IEEEPage("MPC M3 make_sim (IEEE)" if m3 else "MPC M2 submission (IEEE)", 1450, 545 if m3 else 470)
     i = lambda s: f"<i>{s}</i>"          # noqa: E731
     sub = lambda s: f"<sub>{s}</sub>"    # noqa: E731
     db = "<span style=\"text-decoration:overline\"><i>δ</i></span>"                       # applied correction
@@ -191,8 +196,9 @@ def submission_page() -> IEEEPage:
     p.link("plant", "ytap", arrow=False)
     p.link("ytap", "y")
 
-    p.box("state", f"State<br>{i('X')}{sub(i('k'))} = ( {i('y')}{sub(i('k'))}, {i('p')}{sub(i('k'))} − 4.5 )",
-          90, y1 - 30, 190, 60, I_BLOCK)
+    yd = f"<i>ẏ</i>{sub(i('k'))}"
+    p.box("state", f"State<br>{i('X')}{sub(i('k'))} = ( {i('y')}{sub(i('k'))}, " + (f"{yd}, " if m3 else "")
+          + f"{i('p')}{sub(i('k'))} − 4.5 )", 90, y1 - 30, 190, 60, I_BLOCK)
     p.box("offset", f"Offset estimator<br>{i('e')}{sub(i('k'))} = {i('y')}{sub(i('k'))} − {i('C')}({i('A')}{i('X')}"
                     f"{sub(i('k') + '−1')} + {i('B')}{db}{sub(i('k') + '−1')})<br>{i('w')}{sub(i('k'))} = "
                     f"{i('w')}{sub(i('k') + '−1')} + {i('α')}({i('e')}{sub(i('k'))} − {i('w')}{sub(i('k') + '−1')})",
@@ -201,9 +207,16 @@ def submission_page() -> IEEEPage:
     p.box("rec", f"Applied correction<br>{db}{sub(i('k'))} = ½ ( {i('u')}{sub('1')} − {i('u')}{sub('3')}, "
                  f"{i('u')}{sub('2')} − {i('u')}{sub('4')} )", 830, y1 - 30, 200, 60, I_BLOCK)
     p.dot("dtap", 700, y1)
-    yp, yy = 360, 385                                        # measurement buses
-    p.link("ytap", "state", f"{i('y')}{sub(i('k'))} (tip position)", out="b", inn=(0.3, 1),
-           pts=[(1350, yy), (147, yy)], lx=0.55, ly=-12)
+    yp, yy = (400, 445) if m3 else (360, 385)                # measurement buses
+    if m3:                                                    # tip velocity from the measured tip
+        p.box("vel", f"Backward difference<br>{yd} = ( {i('y')}{sub(i('k'))} − {i('y')}{sub(i('k') + '−1')} ) / Δ{i('t')}",
+              55, 320, 150, 56, I_BLOCK)
+        p.link("ytap", "vel", f"{i('y')}{sub(i('k'))} (tip position)", out="b", inn="b",
+               pts=[(1350, yy), (130, yy)], lx=0.55, ly=-12)
+        p.link("vel", "state", f"{i('y')}{sub(i('k'))}, {yd}", out="t", inn=(40 / 190, 1))
+    else:
+        p.link("ytap", "state", f"{i('y')}{sub(i('k'))} (tip position)", out="b", inn=(0.3, 1),
+               pts=[(1350, yy), (147, yy)], lx=0.55, ly=-12)
     p.link("plant", "state", f"{i('p')}{sub(i('k'))} (segment pressure sensors)", out=(0.5, 1), inn=(0.7, 1),
            pts=[(1060, yp), (223, yp)], lx=0.25, ly=-12)
     p.link("utap", "rec", out="b", inn=(0.275, 0), pts=[(885, y1 - 30)])
@@ -214,14 +227,22 @@ def submission_page() -> IEEEPage:
     p.link("state", "mpc", f"{i('X')}{sub(i('k'))}", out="t", inn=(0.15, 1), pts=[(185, 180), (340, 180)], lx=0.85)
     p.link("offset", "mpc", f"{i('w')}{sub(i('k'))}", out="t", inn=(0.55, 1), pts=[(510, 195), (448, 195)], lx=0.6)
     p.link("dtap", "mpc", f"{db}{sub(i('k') + '−1')}", out="t", inn=(0.9, 1), pts=[(700, 165), (543, 165)], lx=0.3)
-    p.box("note", f"Δ{i('t')} = 10 ms; prediction horizon {i('N')}<sub>p</sub> = 100 steps (1 s); {i('R')}{sub(i('u'))} = 0.1 mm²/psi²; "
+    if m3:
+        mech = (f"{i('y')}{sub(i('i'))} = {i('ω')}{sub(i('i'))}²/({i('s')}² + 2{i('ζ')}{sub(i('i'))}{i('ω')}{sub(i('i'))}{i('s')} + "
+                f"{i('ω')}{sub(i('i'))}²) ({i('H')}{i('p')}){sub(i('i'))}; {i('τ')} = 0.60 s, {i('G')} = 1, "
+                f"{i('ω')}{sub(i('x'))} = 7.08, {i('ω')}{sub(i('y'))} = 7.10 rad/s, {i('ζ')}{sub(i('x'))} = 0.70, "
+                f"{i('ζ')}{sub(i('y'))} = 0.70, pressure map {i('H')} ∈ ℝ<sup>2×4</sup> (≈ 1.79 mm/psi, M3's own fit).")
+    else:
+        mech = (f"{i('y')}{sub(i('i'))} = {i('a')}{sub(i('i'))}/({i('s')} + {i('a')}{sub(i('i'))}) "
+                f"({i('H')}{i('p')}){sub(i('i'))}; {i('τ')} = 0.60 s, {i('G')} = 1, {i('a')}{sub(i('x'))} = 4.66 s⁻¹, "
+                f"{i('a')}{sub(i('y'))} = 4.69 s⁻¹, pressure map {i('H')} ∈ ℝ<sup>2×4</sup> (≈ 1.84 mm/psi).")
+    p.box("note", f"Δ{i('t')} = 10 ms; prediction horizon {i('N')}<sub>p</sub> = 100 steps (1 s); "
+                  f"{i('R')}{sub(i('u'))} = {'0.01' if m3 else '0.1'} mm²/psi²; "
                   f"{i('P')} = [1 0 −1 0; 0 1 0 −1]<sup>T</sup> maps ({i('δ')}{sub(i('x'))}, {i('δ')}{sub(i('y'))}) to S1–S4; "
                   f"{i('α')} = 1 − e<sup>−Δ<i>t</i>/0.5 s</sup>; each segment command drives its five pouches. "
-                  f"Controller's internal model (M2, in {i('A')}, {i('B')}, {i('C')} and the gains): "
-                  f"{i('p')} = {i('G')}/({i('τ')}{i('s')} + 1) {i('u')}, {i('y')}{sub(i('i'))} = {i('a')}{sub(i('i'))}/({i('s')} + {i('a')}{sub(i('i'))}) "
-                  f"({i('H')}{i('p')}){sub(i('i'))}; {i('τ')} = 0.60 s, {i('G')} = 1, {i('a')}{sub(i('x'))} = 4.66 s⁻¹, "
-                  f"{i('a')}{sub(i('y'))} = 4.69 s⁻¹, pressure map {i('H')} ∈ ℝ<sup>2×4</sup> (≈ 1.84 mm/psi).",
-          90, 400, 1240, 40, I_NOTE)
+                  f"Controller's internal model ({'M3' if m3 else 'M2'}, in {i('A')}, {i('B')}, {i('C')} and the gains): "
+                  f"{i('p')} = {i('G')}/({i('τ')}{i('s')} + 1) {i('u')}, " + mech,
+          90, 475 if m3 else 400, 1240, 40, I_NOTE)
     return p
 
 
@@ -279,10 +300,12 @@ class SimulinkPage(IEEEPage):
         self.line([(cx - 16, cy + 9), (cx - 7, cy + 9), (cx + 7, cy - 9), (cx + 16, cy - 9)])
 
 
-def simulink_page() -> SimulinkPage:
+def simulink_page(m3: bool = False) -> SimulinkPage:
     """The submitted MPC (M2 on make_sim) drawn as a Simulink model: the control law as four gain paths
-    into a Sum, the offset estimator as a subsystem (next page), the plant (the simulator) as one block."""
-    p = SimulinkPage("MPC M2 submission (Simulink)", 1150, 600)
+    into a Sum, the offset estimator as a subsystem (next page), the plant (the simulator) as one block.
+    m3: the M3 version; the measured state gains the tip velocity (Unit Delay, Sum, 1/dt gain)."""
+    p = SimulinkPage(f"MPC {'M3 make_sim' if m3 else 'M2 submission'} (Simulink)", 1300 if m3 else 1150,
+                     680 if m3 else 600)
     i = lambda s: f"<i>{s}</i>"          # noqa: E731
     sub = lambda s: f"<sub>{s}</sub>"    # noqa: E731
     db = "<span style=\"text-decoration:overline\"><i>δ</i></span>"
@@ -332,16 +355,38 @@ def simulink_page() -> SimulinkPage:
     p.link("zd", "dtap", out="l", inn="r", arrow=False)
     p.link("dtap", "gu", f"{db}{sub(i('k') + '−1')}", out="l", inn="l", pts=[(230, 300), (230, 240)], lx=-0.3, ly=-10)
 
-    # measured state X = (y, p - 4.5)
-    p.block("bias", f"{i('u')} − 4.5", 850, 420, 80, 30, "Bias")
-    p.box("mux", "", 1060, 380, 6, 70, S_MUX)
-    p.box("mux_name", "Mux", 1033, 452, 60, 16, S_NAME)
-    p.link("ytap", "mux", f"{i('y')}{sub(i('k'))}", out="b", inn=(0, 0.214), pts=[(975, 395)], lx=0.6, ly=-10)
-    p.link("plant", "bias", f"{i('p')}{sub(i('k'))}", out=(0.383, 1), inn="l", pts=[(755, 435)], lx=0.5, ly=-10)
-    p.link("bias", "mux", inn=(0, 0.786))
-    p.dot("xtap", 470, 500)
-    p.link("mux", "xtap", f"{i('X')}{sub(i('k'))}", out="r", inn="r", pts=[(1085, 415), (1085, 500)], lx=0.3, ly=-10,
-           arrow=False)
+    if m3:   # measured state X = (y, ydot, p - 4.5), ydot = (y_k - y_{k-1}) / dt
+        p.block("bias", f"{i('u')} − 4.5", 850, 470, 80, 30, "Bias")
+        p.box("mux", "", 1200, 365, 6, 140, S_MUX)
+        p.box("mux_name", "Mux", 1173, 507, 60, 16, S_NAME)
+        p.dot("vtap", 975, 385)
+        p.dot("vtap2", 1075, 385)
+        p.link("ytap", "vtap", out="b", inn="t", arrow=False)
+        p.link("vtap", "vtap2", f"{i('y')}{sub(i('k'))}", arrow=False, ly=-10)
+        p.link("vtap2", "mux", inn=(0, 0.143))
+        p.block("zv", frac("1", i("z")), 1000, 420, 40, 40, "Unit Delay")
+        p.sum("sv", 1075, 440, [("+", -8, -18), ("−", -18, -8)])
+        p.gain("dt", f"1/Δ{i('t')}", 1110, 420, "Backward difference", w=55)
+        p.link("vtap", "zv", out="b", inn="l", pts=[(975, 440)])
+        p.link("zv", "sv")
+        p.link("vtap2", "sv", out="b", inn="t")
+        p.link("sv", "dt")
+        p.link("dt", "mux", "<i>ẏ</i>" + sub(i("k")), inn=(0, 0.536), lx=0, ly=-10)
+        p.link("plant", "bias", f"{i('p')}{sub(i('k'))}", out=(0.383, 1), inn="l", pts=[(755, 485)], lx=0.5, ly=-10)
+        p.link("bias", "mux", inn=(0, 0.857))
+        p.dot("xtap", 470, 560)
+        p.link("mux", "xtap", f"{i('X')}{sub(i('k'))}", out="r", inn="r", pts=[(1230, 435), (1230, 560)], lx=0.3,
+               ly=-10, arrow=False)
+    else:    # measured state X = (y, p - 4.5)
+        p.block("bias", f"{i('u')} − 4.5", 850, 420, 80, 30, "Bias")
+        p.box("mux", "", 1060, 380, 6, 70, S_MUX)
+        p.box("mux_name", "Mux", 1033, 452, 60, 16, S_NAME)
+        p.link("ytap", "mux", f"{i('y')}{sub(i('k'))}", out="b", inn=(0, 0.214), pts=[(975, 395)], lx=0.6, ly=-10)
+        p.link("plant", "bias", f"{i('p')}{sub(i('k'))}", out=(0.383, 1), inn="l", pts=[(755, 435)], lx=0.5, ly=-10)
+        p.link("bias", "mux", inn=(0, 0.786))
+        p.dot("xtap", 470, 500)
+        p.link("mux", "xtap", f"{i('X')}{sub(i('k'))}", out="r", inn="r", pts=[(1085, 415), (1085, 500)], lx=0.3,
+               ly=-10, arrow=False)
     p.link("xtap", "gx", out="l", inn="l", pts=[(200, 500), (200, 120)])
 
     # offset estimator subsystem
@@ -350,17 +395,22 @@ def simulink_page() -> SimulinkPage:
     p.link("xtap", "off", out="t", inn=(1, 0.786), pts=[(470, 425)])
     p.link("off", "gw", f"{i('w')}{sub(i('k'))}", out="l", inn="l", pts=[(220, 405), (220, 180)], lx=-0.4, ly=-10)
 
+    model = (f"M3): {i('G')} = 1, {i('τ')} = 0.60 s, {i('ω')}<sub>x</sub> = 7.08, {i('ω')}<sub>y</sub> = 7.10 rad/s, "
+             f"{i('ζ')}<sub>x</sub> = {i('ζ')}<sub>y</sub> = 0.70, pressure map {i('H')} ∈ ℝ<sup>2×4</sup>. "
+             f"The velocity is 0 at the first step." if m3 else
+             f"M2): {i('G')} = 1, {i('τ')} = 0.60 s, {i('a')}<sub>x</sub> = 4.66, "
+             f"{i('a')}<sub>y</sub> = 4.69 s⁻¹, pressure map {i('H')} ∈ ℝ<sup>2×4</sup>.")
     p.box("note", f"Fixed-step discrete, Δ{i('t')} = 10 ms. {i('g')}<sub>r</sub>, {i('g')}<sub>x</sub>, {i('g')}<sub>w</sub>, "
                   f"{i('g')}<sub>u</sub>: first block row of the closed-form MPC solution (prediction horizon {i('N')}<sub>p</sub> = 100 steps, "
-                  f"{i('R')}<sub>u</sub> = 0.1). {i('P')} = [1 0 −1 0; 0 1 0 −1]<sup>T</sup>. Each segment command drives "
-                  f"its five pouches. Controller's internal model (M2): {i('G')} = 1, {i('τ')} = 0.60 s, {i('a')}<sub>x</sub> = 4.66, "
-                  f"{i('a')}<sub>y</sub> = 4.69 s⁻¹, pressure map {i('H')} ∈ ℝ<sup>2×4</sup>.", 20, 530, 1100, 40, S_NOTE)
+                  f"{i('R')}<sub>u</sub> = {'0.01' if m3 else '0.1'}). {i('P')} = [1 0 −1 0; 0 1 0 −1]<sup>T</sup>. Each segment command drives "
+                  f"its five pouches. Controller's internal model (" + model, 20, 610 if m3 else 530, 1100, 40, S_NOTE)
     return p
 
 
-def simulink_offset_page() -> SimulinkPage:
-    """Inside the offset estimator subsystem: e_k = y_k - C(A X_{k-1} + B dbar_{k-1}), w_k = low-pass(e_k)."""
-    p = SimulinkPage("MPC M2 submission (Simulink): Offset estimator", 760, 300)
+def simulink_offset_page(m3: bool = False) -> SimulinkPage:
+    """Inside the offset estimator subsystem: e_k = y_k - C(A X_{k-1} + B dbar_{k-1}), w_k = low-pass(e_k).
+    m3: the same subsystem for the M3 controller (X has 8 entries; A, B, C are M3's)."""
+    p = SimulinkPage(f"MPC {'M3 make_sim' if m3 else 'M2 submission'} (Simulink): Offset estimator", 760, 300)
     i = lambda s: f"<i>{s}</i>"          # noqa: E731
     sub = lambda s: f"<sub>{s}</sub>"    # noqa: E731
     p.port("in_x", 1, 20, 112, f"{i('X')}{sub(i('k'))}")
@@ -387,8 +437,8 @@ def simulink_offset_page() -> SimulinkPage:
     p.link("sel", "s2", f"{i('y')}{sub(i('k'))}", out="r", inn="t", pts=[(450, 40)], lx=0.3, ly=-10)
     p.link("s2", "lp", f"{i('e')}{sub(i('k'))}", ly=-10)
     p.link("lp", "out_w")
-    p.box("note", f"{i('A')}, {i('B')}, {i('C')}: the model discretised with a zero-order hold at 10 ms; "
-                  f"{i('α')} = 1 − e<sup>−0.01/0.5</sup>.", 20, 250, 700, 30, S_NOTE)
+    p.box("note", f"{i('A')}, {i('B')}, {i('C')}: the model ({'M3' if m3 else 'M2'}) discretised with a zero-order hold "
+                  f"at 10 ms; {i('α')} = 1 − e<sup>−0.01/0.5</sup>.", 20, 250, 700, 30, S_NOTE)
     return p
 
 
@@ -608,7 +658,10 @@ def mpc_f_page() -> Page:
 # A page generated here that is missing from the file goes after this page (or at the end).
 PLACE_AFTER = {"MPC M2 submission (Simulink)": "MPC M2 submission (IEEE)",
                "MPC M2 submission (Simulink): Offset estimator": "MPC M2 submission (Simulink)",
-               "3 input MPC (detailed)": "3 input MPC diagram"}
+               "3 input MPC (detailed)": "3 input MPC diagram",
+               "MPC M3 make_sim (IEEE)": "MPC M2 submission (Simulink): Offset estimator",
+               "MPC M3 make_sim (Simulink)": "MPC M3 make_sim (IEEE)",
+               "MPC M3 make_sim (Simulink): Offset estimator": "MPC M3 make_sim (Simulink)"}
 
 
 def merge(existing: str, pages: list) -> list[str]:
@@ -631,6 +684,9 @@ def main() -> None:
         submission_page(),
         simulink_page(),
         simulink_offset_page(),
+        submission_page(m3=True),
+        simulink_page(m3=True),
+        simulink_offset_page(m3=True),
         three_input_page(),
         smc_page("SMC known ref", "Delay-aware SMC (M2), reference known",
                  False,
@@ -647,6 +703,8 @@ def main() -> None:
     ]
     args = sys.argv[1:]
     out = Path(args[args.index("--out") + 1]) if "--out" in args else OUT
+    if "--only" in args:
+        pages = [p for p in pages if args[args.index("--only") + 1] in p.name]
     blocks = merge(out.read_text() if out.exists() else "", pages)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text('<mxfile host="Electron" agent="scripts/draw_controller_diagrams.py">'
